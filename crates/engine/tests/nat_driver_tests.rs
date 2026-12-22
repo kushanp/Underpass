@@ -156,7 +156,8 @@ fn a_mapping_request_reaches_the_gateway_on_the_wire() {
         pump_until(&mut d, |d| d.stats().requests_sent > 0),
         "the driver sent something"
     );
-    assert!(gw.request_count() >= 1, "the gateway received it");
+    // The gateway reads on its own thread, which may not have run yet.
+    assert!(pump_until(&mut d, |_| gw.request_count() >= 1), "the gateway received it");
 }
 
 #[test]
