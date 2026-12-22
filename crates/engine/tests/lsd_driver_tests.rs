@@ -15,6 +15,15 @@ use std::time::Duration;
 
 const HASH: [u8; 20] = [0x33; 20];
 
+/// Whether this host lets loopback send to the group at all. Some, such as
+/// GitHub's build machines, let a socket join it but refuse every send. A
+/// plain socket is asked, so a driver that fails to send still fails its test.
+fn can_send_to_the_group() -> std::io::Result<()> {
+    let socket = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
+    socket.send_to(b"probe", (underpass_core::lsd::GROUP_V4, underpass_core::lsd::PORT))?;
+    Ok(())
+}
+
 /// A driver bound to loopback, or `None` when this host cannot do multicast.
 ///
 /// The tests deliberately skip rather than fail on a host without multicast,
@@ -31,6 +40,10 @@ fn loopback_driver(port: u16) -> Option<LsdDriver> {
     d.start();
     if !d.is_running() {
         eprintln!("skipping: this host has no usable multicast ({:?})", d.socket_error());
+        return None;
+    }
+    if let Err(e) = can_send_to_the_group() {
+        eprintln!("skipping: this host cannot send multicast from loopback ({e})");
         return None;
     }
     Some(d)
