@@ -1,0 +1,19 @@
+[package]
+name = "underpass-dht"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+underpass-net.workspace = true
+thiserror = { workspace = true }
+underpass-core = { workspace = true }
+sha1 = { workspace = true }
+getrandom = { workspace = true }
+tokio = { workspace = true }
+underpass-log = { workspace = true }
+
+[dev-dependencies]
+

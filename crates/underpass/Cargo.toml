@@ -1,0 +1,72 @@
+[package]
+name = "underpass"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "underpass"
+path = "src/main.rs"
+
+[build-dependencies]
+find-msvc-tools = "0.1.14"
+
+[features]
+default = ["folder-rules", "on-complete", "wireguard", "tracker", "natpmp-upnp", "lsd", "dht", "tit-for-tat", "ip-filter"]
+tit-for-tat = ["dep:underpass-tit-for-tat", "underpass-engine/tit-for-tat"]
+
+dht = ["dep:underpass-plugin-dht"]
+
+lsd = ["dep:underpass-plugin-lsd"]
+
+natpmp-upnp = ["dep:underpass-plugin-natpmp-upnp"]
+
+tracker = ["dep:underpass-plugin-tracker"]
+
+wireguard = ["dep:underpass-plugin-wireguard"]
+
+on-complete = ["dep:underpass-on-complete"]
+
+folder-rules = ["dep:underpass-folder-rules"]
+
+ip-filter = ["dep:underpass-plugin-ip-filter"]
+
+[dependencies]
+underpass-folder-rules = { path = "../plugins/folder-rules", optional = true }
+underpass-on-complete = { path = "../plugins/on-complete", optional = true }
+underpass-plugin-wireguard = { path = "../plugins/wireguard", optional = true }
+socket2.workspace = true
+underpass-net.workspace = true
+underpass-plugin-tracker = { path = "../plugins/tracker", optional = true }
+underpass-plugin-natpmp-upnp = { path = "../plugins/natpmp-upnp", optional = true }
+underpass-plugin-lsd = { path = "../plugins/lsd", optional = true }
+underpass-plugin-dht = { path = "../plugins/dht", optional = true }
+underpass-plugin-ip-filter = { path = "../plugins/ip-filter", optional = true }
+underpass-tit-for-tat = { path = "../plugins/tit-for-tat", optional = true }
+underpass-plugin.workspace = true
+underpass-core = { workspace = true }
+underpass-model = { workspace = true }
+underpass-hash = { workspace = true }
+underpass-budget = { workspace = true }
+underpass-store = { workspace = true }
+underpass-wire = { workspace = true }
+underpass-select = { workspace = true }
+underpass-peer = { workspace = true }
+underpass-disk = { workspace = true }
+underpass-engine = { workspace = true }
+underpass-tracker = { workspace = true }
+underpass-dht = { workspace = true }
+underpass-nat = { workspace = true }
+underpass-rpc = { workspace = true }
+underpass-log = { workspace = true }
+underpass-ui = { workspace = true }
+underpass-version = { workspace = true }
+tokio = { workspace = true }
+windows = { workspace = true }
+
+
+
+
+

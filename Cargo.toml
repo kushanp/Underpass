@@ -1,0 +1,141 @@
+[workspace]
+resolver = "2"
+# Fuzz targets need nightly and are their own workspace (PLAN-safety.md S7).
+exclude = ["fuzz"]
+members = [
+    "crates/core",
+    "crates/model",
+    "crates/plugin",
+    "crates/net",
+    "crates/plugins/*",
+    "crates/hash",
+    "crates/budget",
+    "crates/store",
+    "crates/wire",
+    "crates/select",
+    "crates/peer",
+    "crates/engine",
+    "crates/disk",
+    "crates/tracker",
+    "crates/dht",
+    "crates/nat",
+    "crates/rpc",
+    "crates/log",
+    "crates/ui",
+    "crates/underpass",
+    "crates/version",
+]
+
+[workspace.package]
+# Internal crates only. The program's version comes from crates/version.
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+# Internal
+underpass-net = { path = "crates/net" }
+underpass-plugin = { path = "crates/plugin" }
+underpass-core = { path = "crates/core" }
+underpass-model = { path = "crates/model" }
+underpass-hash = { path = "crates/hash" }
+underpass-budget = { path = "crates/budget" }
+underpass-store = { path = "crates/store" }
+underpass-wire = { path = "crates/wire" }
+underpass-select = { path = "crates/select" }
+underpass-peer = { path = "crates/peer" }
+underpass-disk = { path = "crates/disk" }
+underpass-engine = { path = "crates/engine", default-features = false }
+underpass-tracker = { path = "crates/tracker" }
+underpass-dht = { path = "crates/dht" }
+underpass-nat = { path = "crates/nat" }
+underpass-rpc = { path = "crates/rpc" }
+underpass-log = { path = "crates/log" }
+underpass-ui = { path = "crates/ui" }
+underpass-version = { path = "crates/version" }
+
+# Hashing
+sha1 = "0.10"
+sha2 = "0.10"
+
+# Persistence (C-5: single SQLite file)
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+
+# Async
+tokio = { version = "1", features = [
+    "rt",
+    "net",
+    "io-util",
+    "sync",
+    "time",
+    "macros",
+] }
+
+# Win32 bindings (C-2/C-4: no web runtime, no UI framework)
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_Security_Cryptography",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
+    "Win32_System_Memory",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_Ole",
+    "Win32_System_LibraryLoader",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Controls",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Dwm",
+    "Win32_System_Registry",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemServices",
+    "Win32_UI_Controls",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_TextServices",
+] }
+
+# Multicast socket control. `socket2` wraps the WinSock `join_group` /
+# `set_multicast_loop_v4` calls that `std::net::UdpSocket` does not expose,
+# which LSD needs (FR-19). A crate is the cheaper and safer path here (C-3,
+# D-14) rather than hand-rolling the WinSock option bytes.
+socket2 = { version = "0.5", features = ["all"] }
+
+# Protocol encryption (MSE): the 768-bit Diffie-Hellman exchange and its
+# random keys. A maintained big-integer crate is safer than in-tree modular
+# arithmetic (D-14).
+num-bigint = "0.4"
+getrandom = "0.2"
+
+# Error handling
+thiserror = "1"
+
+# Release binaries abort on panic, which keeps the unwind tables and landing
+# pads out of the image. Test and bench profiles keep unwinding so failures
+# surface as readable panics rather than aborts.
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+incremental = false
+
+
+
+

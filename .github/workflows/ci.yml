@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The toolchain named by rust-version in Cargo.toml.
+      - name: Install Rust
+        shell: pwsh
+        run: |
+          $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^\s*rust-version\s*=\s*"([^"]+)"').Groups[1].Value
+          rustup toolchain install $version --profile minimal
+          rustup default $version
+          rustc --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+
+      # No `cargo fmt --check`: the crates are not rustfmt-clean.
+      - name: Build (release)
+        run: cargo build --release
+
+      - name: Test
+        run: cargo test --workspace

@@ -1,0 +1,21 @@
+/target/
+/dist/
+**/*.rs.bk
+.idea/
+.vscode/
+*.pdb
+.DS_Store
+Thumbs.db
+
+# Local media and downloads produced by manual runs
+/download/
+/Big Buck Bunny.mp4
+/Big Buck Bunny.en.srt
+
+# Release images and torrents used as local test fixtures
+*.iso
+*.torrent
+!/bbb.torrent
+
+# Generated local WireGuard test peer and its private key
+/wireguard-test/

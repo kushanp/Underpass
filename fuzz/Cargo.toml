@@ -1,0 +1,139 @@
+# Fuzz targets for every parser a remote party can reach (PLAN-safety.md S7).
+# Needs nightly and cargo-fuzz:
+#   rustup toolchain install nightly
+#   cargo install cargo-fuzz
+#   cargo +nightly fuzz run dht_message
+# A standalone workspace, so the client's own build never sees it. The
+# seeded mutation tests under crates/*/tests run the same parsers on stable.
+[package]
+name = "underpass-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+underpass-core = { path = "../crates/core" }
+underpass-wire = { path = "../crates/wire" }
+underpass-dht = { path = "../crates/dht" }
+underpass-tracker = { path = "../crates/tracker" }
+underpass-nat = { path = "../crates/nat" }
+underpass-plugin-ip-filter = { path = "../crates/plugins/ip-filter" }
+[[bin]]
+name = "bencode"
+path = "fuzz_targets/bencode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "torrent"
+path = "fuzz_targets/torrent.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "magnet"
+path = "fuzz_targets/magnet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wire_message"
+path = "fuzz_targets/wire_message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "handshake"
+path = "fuzz_targets/handshake.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "extension"
+path = "fuzz_targets/extension.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "utp_packet"
+path = "fuzz_targets/utp_packet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "utp_connection"
+path = "fuzz_targets/utp_connection.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dht_message"
+path = "fuzz_targets/dht_message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dht_client"
+path = "fuzz_targets/dht_client.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tracker_answer"
+path = "fuzz_targets/tracker_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "gzip"
+path = "fuzz_targets/gzip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lsd"
+path = "fuzz_targets/lsd.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nat"
+path = "fuzz_targets/nat.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "blocklist"
+path = "fuzz_targets/blocklist.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mse_key"
+path = "fuzz_targets/mse_key.rs"
+test = false
+doc = false
+bench = false
+

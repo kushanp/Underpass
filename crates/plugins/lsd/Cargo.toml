@@ -1,0 +1,12 @@
+[package]
+name = "underpass-plugin-lsd"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+underpass-plugin = { workspace = true }
+underpass-engine.workspace = true
+

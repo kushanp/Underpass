@@ -1,0 +1,12 @@
+[package]
+name = "underpass-model"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# What the window and the engine exchange: commands, the view model, and the
+# settings the dialog edits. It knows no Win32 and no engine (A8).
+[dependencies]
+underpass-core = { workspace = true }

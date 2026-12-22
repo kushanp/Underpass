@@ -1,0 +1,23 @@
+[package]
+name = "underpass-plugin-wireguard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+underpass-plugin = { workspace = true }
+underpass-net.workspace = true
+socket2.workspace = true
+tokio.workspace = true
+
+boringtun = "0.7.1"
+smoltcp = { version = "0.13", default-features = false, features = ["std","medium-ip","proto-ipv4","socket-tcp","socket-udp"] }
+base64 = "0.22"
+underpass-budget.workspace = true
+underpass-nat.workspace = true
+
+[dev-dependencies]
+# Key generation for the wg-peer example, the loopback test peer.
+getrandom = "0.2"

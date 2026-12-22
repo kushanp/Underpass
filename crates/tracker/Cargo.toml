@@ -1,0 +1,18 @@
+[package]
+name = "underpass-tracker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+underpass-net.workspace = true
+underpass-core = { workspace = true }
+tokio = { workspace = true }
+underpass-log = { workspace = true }
+underpass-version = { workspace = true }
+
+[dev-dependencies]

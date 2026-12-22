@@ -1,0 +1,18 @@
+[package]
+name = "underpass-peer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+underpass-hash = { workspace = true }
+
+[dependencies]
+underpass-core = { workspace = true }
+underpass-wire = { workspace = true }
+underpass-budget = { workspace = true }
+underpass-select = { workspace = true }
+tokio = { workspace = true }
+

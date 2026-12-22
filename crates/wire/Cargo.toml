@@ -1,0 +1,17 @@
+[package]
+name = "underpass-wire"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+underpass-net.workspace = true
+thiserror = { workspace = true }
+underpass-core = { workspace = true }
+underpass-hash = { workspace = true }
+num-bigint = { workspace = true }
+getrandom = { workspace = true }
+
+

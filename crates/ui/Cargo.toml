@@ -1,0 +1,17 @@
+[package]
+name = "underpass-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+underpass-core = { workspace = true }
+underpass-disk = { workspace = true }
+underpass-model = { workspace = true }
+underpass-log = { workspace = true }
+underpass-version = { workspace = true }
+windows = { workspace = true }
+
+[dev-dependencies]

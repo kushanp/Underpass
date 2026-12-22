@@ -1,0 +1,13 @@
+[package]
+name = "underpass-plugin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+underpass-core = { workspace = true }
+underpass-model = { workspace = true }
+underpass-net = { workspace = true }
+underpass-select = { workspace = true }

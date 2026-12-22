@@ -1,0 +1,17 @@
+[package]
+name = "underpass-store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+underpass-core = { workspace = true }
+underpass-hash = { workspace = true }
+rusqlite = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+sha1 = { workspace = true }
+underpass-core = { workspace = true }

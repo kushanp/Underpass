@@ -1,0 +1,11 @@
+[package]
+name = "underpass-version"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+# Lets the app's build script read the version for the executable's properties.
+links = "underpass-version"
+
+[dependencies]

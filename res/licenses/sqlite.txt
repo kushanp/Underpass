@@ -1,0 +1,5 @@
+SQLite
+https://sqlite.org
+
+The authors of SQLite have dedicated it to the public domain. See
+https://sqlite.org/copyright.html
