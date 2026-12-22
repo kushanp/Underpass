@@ -59,6 +59,11 @@ cargo test --workspace
 `build-release.ps1` runs the checks and builds the portable folder and, when
 [NSIS 3](https://nsis.sourceforge.io) is installed, the setup program.
 
+To publish a release, run the **Release** workflow from the repository's Actions
+page. It runs the checks, builds the files and makes a draft release tagged with
+the program's version. Publishing the draft is what makes the update check offer
+it.
+
 Some tests use published `.torrent` files that are not in this repository. They
 are skipped when the files are missing.
 
