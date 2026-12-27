@@ -922,6 +922,16 @@ fn stop_announce(h: &mut TorrentHandle) -> Option<Box<dyn underpass_plugin::Stop
         .stop(counters.uploaded, counters.downloaded, left)
 }
 
+/// Give a torrent's announcer the torrent's tracker list, telling any tracker
+/// that is no longer in it that the torrent stopped (BEP 3).
+fn sync_trackers(h: &TorrentHandle, announcer: &mut dyn underpass_plugin::TrackerSource) {
+    let counters = h.session.engine.counters();
+    let stop = announcer.set_trackers(h.trackers.clone(), counters.uploaded, counters.downloaded, bytes_left(h));
+    if let Some(stop) = stop {
+        send_stop_in_background(h.name.clone(), stop);
+    }
+}
+
 /// Send a `stopped` announce on the network pool, so a pause never waits on a
 /// tracker.
 fn send_stop_in_background(name: String, stop: Box<dyn underpass_plugin::StopAnnounce>) {
@@ -1213,6 +1223,8 @@ fn collect_announces(engines: &mut [TorrentHandle], done: &mpsc::Receiver<Announ
             continue;
         };
         h.tracker_batch.clear();
+        // The list may have been edited while the announce was out.
+        sync_trackers(h, announcer.as_mut());
         // Likewise for one paused while it was out: its stop found no
         // announcer to send from.
         if h.paused() {

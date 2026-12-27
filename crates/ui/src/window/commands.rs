@@ -15,7 +15,7 @@ use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use super::{St, BTN_ADD, BTN_MAGNET, BTN_PAUSE, BTN_REMOVE, BTN_START, BTN_VERIFY, ENCRYPTION_ITEMS, IDM_EDIT_OPEN_FOLDER, IDM_EDIT_PAUSE, IDM_EDIT_PRIORITY_HIGH, IDM_EDIT_PRIORITY_LOW, IDM_EDIT_PRIORITY_NORMAL, IDM_EDIT_REMOVE_DELETE, IDM_EDIT_REMOVE_KEEP, IDM_EDIT_REVERIFY, IDM_EDIT_SELECT_ALL, IDM_EDIT_SET_LIMITS, IDM_EDIT_SET_LOCATION, IDM_EDIT_START, IDM_FILE_ADD, IDM_FILE_ADD_MAGNET, IDM_FILE_EXIT, IDM_FILE_PASTE, IDM_HELP_ABOUT, IDM_OPTIONS_ASK_DIR, IDM_OPTIONS_DOWNLOAD_DIR, IDM_OPTIONS_ENCRYPT_OFF, IDM_OPTIONS_ENCRYPT_PREFERRED, IDM_OPTIONS_ENCRYPT_REQUIRED, IDM_OPTIONS_LOG, IDM_OPTIONS_SETTINGS, IDM_PICK_DEFAULT_ORDER, IDM_PICK_FIRST_LAST, IDM_PICK_STREAM, IDM_PICK_SUPER_SEED, IDM_PLUGIN_SETTINGS, IDM_TRAY_EXIT, IDM_TRAY_PAUSE_ALL, IDM_TRAY_RESUME_ALL, IDM_TRAY_SHOW, IDM_VIEW_COMPACT, PICK_ORDER_BASE, PICK_ORDER_LIMIT, PLUGIN_MENU_BASE, TORRENT_PRIORITY_ITEMS, message_box, notify_box, to_wide};
+use super::{St, BTN_ADD, BTN_MAGNET, BTN_PAUSE, BTN_REMOVE, BTN_START, BTN_VERIFY, ENCRYPTION_ITEMS, IDM_EDIT_OPEN_FOLDER, IDM_EDIT_PAUSE, IDM_EDIT_PRIORITY_HIGH, IDM_EDIT_PRIORITY_LOW, IDM_EDIT_PRIORITY_NORMAL, IDM_EDIT_REMOVE_DELETE, IDM_EDIT_REMOVE_KEEP, IDM_EDIT_REVERIFY, IDM_EDIT_SELECT_ALL, IDM_EDIT_SET_LIMITS, IDM_EDIT_SET_LOCATION, IDM_EDIT_START, IDM_EDIT_TRACKERS, IDM_FILE_ADD, IDM_FILE_ADD_MAGNET, IDM_FILE_EXIT, IDM_FILE_PASTE, IDM_HELP_ABOUT, IDM_OPTIONS_ASK_DIR, IDM_OPTIONS_DOWNLOAD_DIR, IDM_OPTIONS_ENCRYPT_OFF, IDM_OPTIONS_ENCRYPT_PREFERRED, IDM_OPTIONS_ENCRYPT_REQUIRED, IDM_OPTIONS_LOG, IDM_OPTIONS_SETTINGS, IDM_PICK_DEFAULT_ORDER, IDM_PICK_FIRST_LAST, IDM_PICK_STREAM, IDM_PICK_SUPER_SEED, IDM_PLUGIN_SETTINGS, IDM_TRAY_EXIT, IDM_TRAY_PAUSE_ALL, IDM_TRAY_RESUME_ALL, IDM_TRAY_SHOW, IDM_VIEW_COMPACT, PICK_ORDER_BASE, PICK_ORDER_LIMIT, PLUGIN_MENU_BASE, TORRENT_PRIORITY_ITEMS, message_box, notify_box, to_wide};
 use super::tray::{window_shown, show_window};
 use super::menus::set_torrent_picking;
 use super::open::queue_open;
@@ -71,6 +71,20 @@ fn change_limits(hwnd: HWND, st: St, id: i64) {
             upload: new.upload,
         })
     };
+}
+
+/// Edit a torrent's tracker list and send it to the engine (FR-72).
+fn edit_trackers(hwnd: HWND, st: St, id: i64) {
+    // SAFETY: by St's invariant the state is live on this thread; the list is
+    // copied out before the dialog's modal loop.
+    let current: Option<underpass_core::TrackerList> = unsafe {
+        (*st.0).model.row(id).map(|row| row.trackers.iter().map(|t| (t.url.clone(), t.tier)).collect())
+    };
+    let Some(trackers) = current.and_then(|current| crate::tracker_dialog::show(hwnd, &current)) else {
+        return;
+    };
+    // SAFETY: St's invariant; a borrow for the send only.
+    let _ = unsafe { (*st.0).tx.send(Command::SetTrackers { id, trackers }) };
 }
 
 /// Translate a menu or button id into engine commands and send them.
@@ -198,6 +212,12 @@ pub(super) fn handle_command(hwnd: HWND, st: St, id: i32) {
         IDM_EDIT_SET_LIMITS => {
             if let Some(torrent) = first {
                 change_limits(hwnd, st, torrent);
+            }
+            return;
+        }
+        IDM_EDIT_TRACKERS => {
+            if let Some(torrent) = first {
+                edit_trackers(hwnd, st, torrent);
             }
             return;
         }

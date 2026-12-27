@@ -196,6 +196,7 @@ pub trait StopAnnounce: Send {
 
 pub struct TrackerStatus {
     pub url: String,
+    pub tier: usize,
     pub status: &'static str,
     pub next_announce_in: u64,
 }
@@ -210,6 +211,15 @@ pub trait TrackerSource: Send {
         Vec::new()
     }
     fn stop(&mut self, up: u64, down: u64, left: u64) -> Option<Box<dyn StopAnnounce>>;
+    /// Replace the tracker list (URL, tier). A tracker that stays keeps its
+    /// schedule. Returns the `stopped` announce owed to those that went.
+    fn set_trackers(
+        &mut self,
+        trackers: Vec<(String, usize)>,
+        up: u64,
+        down: u64,
+        left: u64,
+    ) -> Option<Box<dyn StopAnnounce>>;
     /// A hybrid's v2 swarm hash, to announce under as well (BEP 52). A
     /// source that cannot is left in the torrent's own swarm.
     fn set_v2_hash(&mut self, _hash: Option<InfoHash>) {}

@@ -30,6 +30,7 @@ mod settings_dialog;
 mod speed_graph;
 mod startup;
 mod theme;
+mod tracker_dialog;
 pub mod window;
 
 pub use dialog::{

@@ -176,7 +176,8 @@ impl Announcer {
         let mut found = Vec::new();
         for url in self.due() {
             self.counters.announces_sent += 1;
-            match self.announce_once(&url) {
+            let request = self.request_for(&url);
+            match announce_with(&url, &request) {
                 Ok(outcome) => {
                     self.counters.announces_ok += 1;
                     self.counters.peers_received += outcome.peers.len() as u64;
@@ -195,7 +196,7 @@ impl Announcer {
                     // The v2 swarm's answer only adds peers: the schedule
                     // follows the torrent's own hash.
                     if let Some(also) = self.also.filter(|_| status != TrackerStatus::Rejected) {
-                        match self.announce_once_as(&url, also) {
+                        match announce_with(&url, &Announce { info_hash: also, ..request }) {
                             Ok(v2) if !v2.is_failure() => {
                                 self.counters.peers_received += v2.peers.len() as u64;
                                 found.extend(v2.peers);
@@ -230,9 +231,16 @@ impl Announcer {
         announce_with(tracker, &self.request)
     }
 
-    /// [`announce_once`](Self::announce_once) under another info hash.
-    fn announce_once_as(&self, tracker: &str, info_hash: [u8; 20]) -> Result<Outcome, TrackerError> {
-        announce_with(tracker, &Announce { info_hash, ..self.request.clone() })
+    /// The next request to one tracker. A tracker that has not answered since
+    /// the torrent started, as one just added has not, is told `started`
+    /// even when the others have moved on (BEP 3).
+    fn request_for(&self, tracker: &str) -> Announce {
+        let mut request = self.request.clone();
+        let knows_us = self.scheduler.entries().iter().any(|e| e.url == tracker && e.answered);
+        if request.event == Event::None && !knows_us {
+            request.event = Event::Started;
+        }
+        request
     }
 
     /// Scrape a tracker for this torrent's swarm counts (FR-22).
@@ -269,6 +277,24 @@ impl Announcer {
     /// that one as `started` (BEP 3).
     pub fn stop(&mut self, uploaded: u64, downloaded: u64, left: u64) -> Option<StopAnnounce> {
         let trackers = self.scheduler.take_answered(self.now);
+        self.stop_for(trackers, uploaded, downloaded, left)
+    }
+
+    /// Replace the torrent's trackers. Those in both lists keep their
+    /// schedule; the result is the `stopped` announce owed to the ones taken
+    /// away, or `None` when none of them has heard from us.
+    pub fn set_trackers(
+        &mut self,
+        trackers: Vec<(String, usize)>,
+        uploaded: u64,
+        downloaded: u64,
+        left: u64,
+    ) -> Option<StopAnnounce> {
+        let gone = self.scheduler.replace(trackers, self.now);
+        self.stop_for(gone, uploaded, downloaded, left)
+    }
+
+    fn stop_for(&self, trackers: Vec<String>, uploaded: u64, downloaded: u64, left: u64) -> Option<StopAnnounce> {
         if trackers.is_empty() {
             return None;
         }

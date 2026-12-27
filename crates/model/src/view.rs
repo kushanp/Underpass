@@ -126,6 +126,8 @@ pub struct PeerRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackerRow {
     pub url: String,
+    /// Lower tiers are announced to first.
+    pub tier: usize,
     pub status: &'static str,
     pub next_announce_in: Option<u64>,
 }

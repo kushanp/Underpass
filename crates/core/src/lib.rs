@@ -15,8 +15,10 @@ pub mod peer_addr;
 pub mod sanitize;
 pub mod seeding;
 pub mod torrent;
+pub mod trackers;
 pub mod tuning;
 
+pub use trackers::TrackerList;
 pub use peer_addr::{PeerAddr, PeerSource};
 pub use sanitize::SafePath;
 pub use seeding::{SeedDefaults, SeedLimit, SeedLimits};

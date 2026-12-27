@@ -10,7 +10,7 @@ use super::plugins::PluginHost;
 use super::run_loop::{FetchedTorrent, Publisher, pending_name_for_path, placeholder_row};
 use super::settings::{apply_settings, set_global_limits};
 use super::storage::{add_magnet, add_parsed_with_start, add_torrent, change_file_priorities, clear_boundary_cache, move_torrent_data, remove_torrent_data, suggested_dir};
-use super::torrent::{Run, TorrentHandle, note_disk_failure, save_limits, start_check, stored_data_ready, usable_preview};
+use super::torrent::{Run, TorrentHandle, note_disk_failure, save_limits, set_trackers, start_check, stored_data_ready, usable_preview};
 
 /// Set and save a torrent's speed limits, with its seeding limits as they
 /// are now (FR-9).
@@ -421,6 +421,17 @@ pub(super) fn handle_command(
         Command::SetSpeedLimits { id, download, upload } => {
             if let Some(h) = engines.iter_mut().find(|h| h.id == *id) {
                 set_speed_limits(h, store, *download, *upload);
+            }
+        }
+        Command::SetTrackers { id, trackers } => {
+            match engines.iter_mut().find(|h| h.id == *id && !h.is_preview()) {
+                Some(h) => set_trackers(h, store, trackers),
+                // A magnet's id changes when its metadata arrives, which can
+                // happen while its trackers are being edited.
+                None => report_failure(
+                    "The trackers were not changed: the torrent was removed, or a magnet link finished \
+                     loading, while they were being edited.".into(),
+                ),
             }
         }
         Command::SetGlobalLimits { download, upload } => {

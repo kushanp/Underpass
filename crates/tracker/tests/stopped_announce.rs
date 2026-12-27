@@ -74,6 +74,41 @@ fn a_tracker_that_answered_is_told_we_stopped() {
 }
 
 #[test]
+fn an_edited_list_stops_what_went_and_starts_what_came() {
+    let (kept, kept_seen) = answering_tracker();
+    let (gone, gone_seen) = answering_tracker();
+    let (new, new_seen) = answering_tracker();
+    let next = |seen: &mpsc::Receiver<String>| seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    let request = Announce::new(INFO_HASH, PEER_ID, 6881, 1000);
+    let mut a = Announcer::new(request, vec![(kept.clone(), 0), (gone.clone(), 0)], 0);
+    a.run();
+    next(&kept_seen);
+    next(&gone_seen);
+
+    // Later in the session, before the next announce is due.
+    a.tick(1000);
+    a.set_progress(0, 0, 1000, underpass_tracker::Event::None);
+    let stop = a.set_trackers(vec![(new.clone(), 0), (kept.clone(), 1)], 1, 2, 3).expect("one that knew us went");
+    assert_eq!(stop.trackers(), std::slice::from_ref(&gone));
+    assert_eq!(stop.send(Duration::from_secs(2)), 1);
+    assert!(next(&gone_seen).contains("event=stopped"));
+
+    // Only the new tracker is due; the kept one waits its interval out.
+    assert_eq!(a.due(), vec![new.clone()]);
+    a.run();
+    assert!(next(&new_seen).contains("event=started"));
+    assert!(a.due().is_empty(), "the new tracker's interval counts from now");
+    assert!(kept_seen.try_recv().is_err());
+
+    // The same list again owes nobody anything.
+    assert!(a.set_trackers(vec![(new, 0), (kept.clone(), 1)], 0, 0, 0).is_none());
+    a.tick(1000);
+    assert_eq!(a.due(), vec![kept]);
+    a.run();
+    assert!(!next(&kept_seen).contains("event="), "a tracker that knows us is not told started again");
+}
+
+#[test]
 fn a_tracker_that_never_answered_is_not_told() {
     // Nothing listens on port 9 of the loopback, so the announce fails.
     let mut a = announcer("http://127.0.0.1:9/announce");

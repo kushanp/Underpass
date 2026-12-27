@@ -48,6 +48,7 @@ impl TrackerSource for Source {
     fn tracker_statuses(&self) -> Vec<underpass_plugin::TrackerStatus> {
         self.0.scheduler().entries().iter().map(|entry| underpass_plugin::TrackerStatus {
             url: entry.url.clone(),
+            tier: entry.tier,
             status: match entry.status {
                 underpass_tracker::TrackerStatus::Waiting => "Waiting to announce",
                 underpass_tracker::TrackerStatus::Working => "Working",
@@ -60,6 +61,15 @@ impl TrackerSource for Source {
     }
     fn set_v2_hash(&mut self, hash: Option<InfoHash>) {
         self.0.set_v2_hash(hash);
+    }
+    fn set_trackers(
+        &mut self,
+        trackers: Vec<(String, usize)>,
+        up: u64,
+        down: u64,
+        left: u64,
+    ) -> Option<Box<dyn StopAnnounce>> {
+        Some(Box::new(Stop(self.0.set_trackers(trackers, up, down, left)?)))
     }
     fn stop(&mut self, up: u64, down: u64, left: u64) -> Option<Box<dyn StopAnnounce>> {
         Some(Box::new(Stop(self.0.stop(up, down, left)?)))

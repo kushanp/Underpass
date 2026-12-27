@@ -330,6 +330,35 @@ fn an_older_session_gains_the_seeding_time_and_keeps_its_torrents() {
 }
 
 #[test]
+fn an_older_session_gains_editable_trackers_and_keeps_its_own() {
+    let path = std::env::temp_dir().join(format!("underpass-trackers-{}.db", std::process::id()));
+    let (id, magnet) = {
+        let store = Store::open(&path).unwrap();
+        let id = store.add_torrent(&parse_torrent(&sample_torrent(1, 16_384)).unwrap(), "D").unwrap();
+        let magnet = store.add_magnet("magnet:?xt=urn:btih:aa", "D", false).unwrap();
+        store.connection().execute_batch(
+            "ALTER TABLE torrent DROP COLUMN trackers;
+             ALTER TABLE magnet DROP COLUMN trackers;
+             PRAGMA user_version = 3;",
+        ).unwrap();
+        (id, magnet)
+    };
+    {
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.torrent(id).unwrap().trackers, None);
+        assert_eq!(store.magnet_trackers(magnet).unwrap(), None);
+        store.set_trackers(id, "http://a/\n").unwrap();
+        // An emptied list is not the same as one never edited.
+        store.set_magnet_trackers(magnet, "").unwrap();
+        assert_eq!(store.list_torrents().unwrap()[0].trackers.as_deref(), Some("http://a/\n"));
+        assert_eq!(store.magnet_trackers(magnet).unwrap().as_deref(), Some(""));
+        assert!(store.set_trackers(id + 1, "").is_err());
+        assert!(store.set_magnet_trackers(magnet + 1, "").is_err());
+    }
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn limits_round_trip() {
     let s = Store::open_in_memory().unwrap();
     let t = parse_torrent(&sample_torrent(1, 16_384)).unwrap();

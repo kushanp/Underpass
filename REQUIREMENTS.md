@@ -262,6 +262,7 @@ Where a hand-rolled component is kept for footprint or protocol reasons, the rea
 | FR-67 | The client MUST NOT dial an address that can never be a peer (unspecified, multicast, broadcast, reserved), and MUST NOT dial a local address (loopback, private, link-local, shared, unique-local) named by a tracker, the DHT or another peer unless the user allows it; one from local service discovery, the user or the client's own records MAY be dialled. | MUST |
 | FR-68 | The client MUST ban an address from a torrent after a configurable number (default 3, 0 for never) of connections that broke the protocol, flooded it with requests it could not take, or held its requests through repeated timeouts without sending a block. IPv6 bans and strikes MUST cover a configurable prefix (default /64). | MUST |
 | FR-69 | The DHT MUST follow BEP 42: it MUST move its node id to match the external address that nodes in at least three networks report, and save it; it MUST hold one node per address and one per /24 (/64) network in a bucket, a new id at the same address and port replacing the old entry; a node whose id matches its address MUST be able to take the place of one whose id does not in a full bucket; and the user MUST be able to require matching ids. | MUST |
+| FR-72 | The client MUST let the user edit a torrent's or a pending magnet's trackers, one URL per line with a blank line between tiers, and MUST keep the edited list across restarts without changing the stored `.torrent` or link. A tracker that stays in the list MUST keep its announce schedule (NFR-20), one that is removed MUST be sent `stopped` if it holds our address, and a new one MUST be sent `started` at once. | SHOULD |
 | FR-70 | Every parser a remote party can reach MUST have a fuzz target, and a seeded mutation test run with the other tests. | SHOULD |
 
 ### 4.4 User interface (UI)
@@ -424,7 +425,8 @@ CREATE TABLE torrent (
   dl_limit        INTEGER,              -- bytes/s; NULL = global default
   ul_limit        INTEGER,              -- bytes/s; NULL = global default
   priority       INTEGER NOT NULL DEFAULT 0,     -- reserved
-  stopped_reason  TEXT
+  stopped_reason  TEXT,
+  trackers        TEXT                  -- edited tracker list (FR-72); NULL = the metadata's own
 );
 
 CREATE TABLE file (

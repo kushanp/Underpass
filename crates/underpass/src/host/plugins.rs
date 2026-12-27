@@ -233,18 +233,17 @@ impl PluginHost {
             // peers reach it, and it is announced, under either hash.
             let v2_swarm = h.v2_swarm();
             h.session.set_v2_swarm(v2_swarm);
-            if !h.trackers.is_empty() {
+            // A torrent without trackers has one too: the user may add some.
+            if let Some(create) = self.registry.extensions().find_map(|r| r.tracker.clone()) {
                 let urls = h.trackers.clone();
-                if let Some(create) = self.registry.extensions().find_map(|r| r.tracker.clone()) {
-                    log_torrent(
-                        Level::Debug,
-                        &h.name,
-                        format_args!("has {} tracker(s)", urls.len()),
-                    );
-                    let mut announcer = create(h.info_hash, client_id(), h.session.config().listen_port, urls);
-                    announcer.set_v2_hash(v2_swarm);
-                    h.announcer = Some(announcer);
-                }
+                log_torrent(
+                    Level::Debug,
+                    &h.name,
+                    format_args!("has {} tracker(s)", urls.len()),
+                );
+                let mut announcer = create(h.info_hash, client_id(), h.session.config().listen_port, urls);
+                announcer.set_v2_hash(v2_swarm);
+                h.announcer = Some(announcer);
             }
             let piece = self.registry.piece_policy(h.id);
             let choke = self.registry.extensions().find_map(|r| r.choke_policy.clone());

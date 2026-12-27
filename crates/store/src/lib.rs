@@ -29,7 +29,7 @@ pub enum StoreError {
 /// The schema version this build writes and understands. A database with a
 /// higher `user_version` came from a newer build and is refused rather than
 /// written to, since this build could corrupt what it does not know.
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 4;
 
 /// Seconds since the Unix epoch, the timestamp unit used in the schema.
 pub fn now() -> i64 {
@@ -67,6 +67,9 @@ pub struct StoredTorrent {
     pub seeded_secs: u64,
     pub dl_limit: Option<u64>,
     pub ul_limit: Option<u64>,
+    /// The tracker list in place of the metadata's own, as
+    /// `underpass_core::trackers` writes it; `None` when there is none.
+    pub trackers: Option<String>,
     pub is_private: bool,
     pub clean_shutdown: bool,
 }
@@ -195,6 +198,21 @@ impl Store {
                 )?;
             }
             tx.pragma_update(None, "user_version", 3)?;
+        }
+        // Version 4 lets a torrent or a pending magnet have a tracker list
+        // other than the one it came with.
+        if version < 4 {
+            for table in ["torrent", "magnet"] {
+                let has_trackers: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name = 'trackers')",
+                    [table],
+                    |row| row.get(0),
+                )?;
+                if !has_trackers {
+                    tx.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN trackers TEXT;"))?;
+                }
+            }
+            tx.pragma_update(None, "user_version", 4)?;
         }
         // A new migration step must raise SCHEMA_VERSION with it.
         tx.commit()?;
@@ -370,7 +388,7 @@ impl Store {
             "SELECT id, info_hash, info_hash_v2, compat, name, download_dir, metadata,
                     piece_length, piece_count, total_length, v1_piece_hashes, v2_piece_hashes,
                     state, reason, downloaded, uploaded, added_at, completed_at,
-                    ratio_limit, seeding_time_limit, dl_limit, ul_limit, is_private, clean_shutdown, priority, seeded_secs
+                    ratio_limit, seeding_time_limit, dl_limit, ul_limit, is_private, clean_shutdown, priority, seeded_secs, trackers
              FROM torrent ORDER BY added_at DESC, id DESC",
         )?;
         let rows = stmt.query_map([], row_to_torrent)?;
@@ -386,7 +404,7 @@ impl Store {
             "SELECT id, info_hash, info_hash_v2, compat, name, download_dir, metadata,
                     piece_length, piece_count, total_length, v1_piece_hashes, v2_piece_hashes,
                     state, reason, downloaded, uploaded, added_at, completed_at,
-                    ratio_limit, seeding_time_limit, dl_limit, ul_limit, is_private, clean_shutdown, priority, seeded_secs
+                    ratio_limit, seeding_time_limit, dl_limit, ul_limit, is_private, clean_shutdown, priority, seeded_secs, trackers
              FROM torrent WHERE id = ?1",
         )?;
         stmt.query_row(params![id], row_to_torrent)
@@ -410,6 +428,19 @@ impl Store {
         let updated = self.conn.execute(
             "UPDATE torrent SET priority = ?2 WHERE id = ?1",
             params![id, priority as u8],
+        )?;
+        if updated == 0 {
+            return Err(StoreError::NotFound(id));
+        }
+        Ok(())
+    }
+
+    /// Replace a torrent's tracker list, in the form
+    /// `underpass_core::trackers` writes. Its metadata is left as it came.
+    pub fn set_trackers(&self, id: i64, trackers: &str) -> Result<(), StoreError> {
+        let updated = self.conn.execute(
+            "UPDATE torrent SET trackers = ?2 WHERE id = ?1",
+            params![id, trackers],
         )?;
         if updated == 0 {
             return Err(StoreError::NotFound(id));
@@ -704,6 +735,27 @@ impl Store {
         Ok(())
     }
 
+    /// Replace a pending magnet's tracker list, as [`Self::set_trackers`]
+    /// does a torrent's. Its link is left as it came.
+    pub fn set_magnet_trackers(&self, id: i64, trackers: &str) -> Result<(), StoreError> {
+        let updated = self.conn.execute(
+            "UPDATE magnet SET trackers = ?2 WHERE id = ?1",
+            params![id, trackers],
+        )?;
+        if updated == 0 {
+            return Err(StoreError::NotFound(id));
+        }
+        Ok(())
+    }
+
+    /// A pending magnet's own tracker list; `None` when its link's stands.
+    pub fn magnet_trackers(&self, id: i64) -> Result<Option<String>, StoreError> {
+        self.conn
+            .query_row("SELECT trackers FROM magnet WHERE id = ?1", params![id], |r| r.get(0))
+            .optional()?
+            .ok_or(StoreError::NotFound(id))
+    }
+
     /// Forget a pending magnet: it resolved into a torrent, or was removed.
     pub fn remove_magnet(&self, id: i64) -> Result<(), StoreError> {
         self.conn
@@ -846,6 +898,7 @@ fn row_to_torrent(r: &rusqlite::Row<'_>) -> rusqlite::Result<StoredTorrent> {
         seeded_secs: r.get::<_, i64>(25)?.max(0) as u64,
         dl_limit: r.get::<_, Option<i64>>(20)?.map(|v| v as u64),
         ul_limit: r.get::<_, Option<i64>>(21)?.map(|v| v as u64),
+        trackers: r.get(26)?,
         is_private: r.get::<_, i32>(22)? != 0,
         clean_shutdown: r.get::<_, i32>(23)? != 0,
         priority: TorrentPriority::ALL.into_iter().find(|&level| level as u8 == priority)
@@ -881,7 +934,8 @@ CREATE TABLE IF NOT EXISTS torrent (
   is_private         INTEGER NOT NULL DEFAULT 0,
   clean_shutdown     INTEGER NOT NULL DEFAULT 1,
   priority           INTEGER NOT NULL DEFAULT 0 CHECK (priority BETWEEN 0 AND 2),
-  seeded_secs        INTEGER NOT NULL DEFAULT 0
+  seeded_secs        INTEGER NOT NULL DEFAULT 0,
+  trackers           TEXT
 );
 CREATE INDEX IF NOT EXISTS torrent_info_hash ON torrent (info_hash);
 
@@ -928,7 +982,8 @@ CREATE TABLE IF NOT EXISTS magnet (
   uri          TEXT NOT NULL,
   download_dir TEXT NOT NULL,
   added_at     INTEGER NOT NULL,
-  auto_dir     INTEGER NOT NULL DEFAULT 0
+  auto_dir     INTEGER NOT NULL DEFAULT 0,
+  trackers     TEXT
 );
 
 CREATE TABLE IF NOT EXISTS plugin_setting (

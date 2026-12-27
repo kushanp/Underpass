@@ -310,6 +310,8 @@ pub enum Command {
         download: Option<u64>,
         upload: Option<u64>,
     },
+    /// Replace one torrent's trackers, each a URL and its tier (FR-72).
+    SetTrackers { id: i64, trackers: underpass_core::TrackerList },
     /// Set the limits every torrent shares, in bytes per second; `None` is
     /// no limit (FR-9).
     SetGlobalLimits {

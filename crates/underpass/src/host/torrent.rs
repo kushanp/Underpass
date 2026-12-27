@@ -6,7 +6,7 @@ use underpass_engine::TorrentEngine;
 use underpass_log::Level;
 use underpass_model::{TorrentRow, UiState};
 use underpass_store::Store;
-use super::{client_id, log_torrent, new_session, next_handle_key, release_idle_torrent, report_failure, tracker_urls, warn_if_short_of_space};
+use super::{client_id, log_torrent, new_session, next_handle_key, release_idle_torrent, report_failure, sync_trackers, tracker_urls, warn_if_short_of_space};
 use super::inbox::wake_engine;
 use super::run_loop::absorb_durable;
 use super::storage::{boundary_cache, rebuild_session, suggested_dir};
@@ -523,7 +523,8 @@ impl TorrentHandle {
             run: if t.state == TorrentState::Paused { Run::Paused } else { Run::Running },
             announcer: None,
             tracker_batch: Vec::new(),
-            trackers: tracker_urls(&torrent),
+            trackers: t.trackers.as_deref()
+                .map_or_else(|| tracker_urls(&torrent), underpass_core::trackers::parse),
             name: t.name.clone(),
             session,
             store: piece_store,
@@ -639,6 +640,7 @@ impl TorrentHandle {
                 if !statuses.is_empty() {
                     return statuses.into_iter().map(|tracker| TrackerRow {
                         url: tracker.url,
+                        tier: tracker.tier,
                         status: tracker.status,
                         next_announce_in: Some(tracker.next_announce_in),
                     }).collect();
@@ -646,6 +648,7 @@ impl TorrentHandle {
             } else if !self.tracker_batch.is_empty() {
                 return self.tracker_batch.iter().map(|tracker| TrackerRow {
                     url: tracker.url.clone(),
+                    tier: tracker.tier,
                     status: if tracker.next_announce_in == 0 { "Announce pending" } else { tracker.status },
                     next_announce_in: Some(tracker.next_announce_in).filter(|&seconds| seconds > 0),
                 }).collect();
@@ -655,8 +658,9 @@ impl TorrentHandle {
         let status = if self.paused() { "Paused" } else { "Inactive" };
         let mut seen = std::collections::HashSet::new();
         self.trackers.iter().filter(|(url, _)| !url.is_empty() && seen.insert(url.as_str()))
-            .map(|(url, _)| TrackerRow {
+            .map(|(url, tier)| TrackerRow {
                 url: url.clone(),
+                tier: *tier,
                 status,
                 next_announce_in: None,
             }).collect()
@@ -1101,6 +1105,13 @@ pub(super) fn apply_metadata(
             let _ = store.set_clean_shutdown(false);
             // Limits set while it was a magnet had no row to be saved in.
             save_limits(h, store);
+            // Peers send metadata without trackers, so the magnet's, or the
+            // ones it was given since, are saved beside it.
+            if h.trackers != tracker_urls(&torrent) {
+                if let Err(e) = store.set_trackers(id, &underpass_core::trackers::format(&h.trackers)) {
+                    underpass_log::warn!("torrent {id}: could not save its trackers: {e}");
+                }
+            }
             // It is a torrent row now, so the pending magnet row goes.
             if let Some(row) = row {
                 let _ = store.remove_magnet(row);
@@ -1118,6 +1129,46 @@ pub(super) fn apply_metadata(
         &h.name,
         format_args!("metadata resolved, {} piece(s)", h.piece_count),
     );
+}
+
+/// Replace a torrent's trackers, save them, and announce to them on the
+/// schedule each is due (FR-72). The torrent is left as it was when the list
+/// cannot be saved.
+pub(super) fn set_trackers(h: &mut TorrentHandle, store: &Store, trackers: &[(String, usize)]) {
+    let text = underpass_core::trackers::format(trackers);
+    let saved = match (h.persisted(), h.magnet_row()) {
+        (true, _) => store.set_trackers(h.id, &text),
+        (false, Some(row)) => store.set_magnet_trackers(row, &text),
+        // A magnet whose row could not be saved lives only in memory.
+        (false, None) => Ok(()),
+    };
+    if let Err(e) = saved {
+        report_failure(format!("Could not change the trackers for \"{}\". {e}", h.name));
+        return;
+    }
+    h.trackers = trackers.to_vec();
+    // An announcer that is out on the network pool gets the list when it
+    // comes back; until then the rows shown are the ones kept here.
+    if let Some(mut announcer) = h.announcer.take() {
+        sync_trackers(h, announcer.as_mut());
+        h.announcer = Some(announcer);
+    } else if !h.tracker_batch.is_empty() {
+        let mut batch = std::mem::take(&mut h.tracker_batch);
+        h.tracker_batch = trackers
+            .iter()
+            .map(|(url, tier)| match batch.iter().position(|t| t.url == *url) {
+                Some(at) => underpass_plugin::TrackerStatus { tier: *tier, ..batch.swap_remove(at) },
+                None => underpass_plugin::TrackerStatus {
+                    url: url.clone(),
+                    tier: *tier,
+                    status: "Waiting to announce",
+                    next_announce_in: 0,
+                },
+            })
+            .collect();
+    }
+    // The count only: a tracker URL can carry a passkey (NFR-35).
+    log_torrent(Level::Info, &h.name, format_args!("trackers changed, now {}", trackers.len()));
 }
 
 /// Save a torrent's speed and seeding limits as they are now.
@@ -1342,6 +1393,91 @@ mod transitions {
         assert!(f.h().id > 0, "it has a torrent row");
         assert_eq!(f.h().state(), TorrentState::Downloading);
         assert!(f.store.list_magnets().unwrap().is_empty(), "the magnet row went");
+    }
+
+    #[cfg(feature = "tracker")]
+    #[test]
+    fn edited_trackers_are_saved_and_used() {
+        let list = |items: &[(&str, usize)]| -> underpass_core::TrackerList {
+            items.iter().map(|(url, tier)| (url.to_string(), *tier)).collect()
+        };
+        let mut f = Fixture::new("trackers", false);
+        let id = f.add(false);
+        f.plugins.registry.add(underpass_plugin_tracker::Builtin).unwrap();
+        f.plugins.init(&[], &f.store, &f.publisher).unwrap();
+        f.plugins.install(&mut f.engines, false);
+        assert!(f.h().to_row((0, 0)).trackers.is_empty());
+
+        // One without trackers can be given some, and the announcer has them.
+        let trackers = list(&[("http://a.invalid/x", 0), ("udp://b.invalid:1", 1)]);
+        f.command(Command::SetTrackers { id, trackers: trackers.clone() });
+        assert_eq!(f.h().announcer.as_ref().unwrap().tracker_statuses().len(), 2);
+        let rows = f.h().to_row((0, 0)).trackers;
+        assert_eq!(rows.iter().map(|t| (t.url.clone(), t.tier)).collect::<Vec<_>>(), trackers);
+        let restored = |f: &Fixture| {
+            let saved = f.store.torrent(id).unwrap();
+            TorrentHandle::restore(&f.store, &saved, &f.dir, &f.publisher.config).unwrap().trackers
+        };
+        assert_eq!(restored(&f), trackers);
+
+        // Edited while an announce is out: the rows change at once, and the
+        // announcer gets the list when it is back.
+        f.h().run = Run::Running;
+        let away = f.h().announcer.take().unwrap();
+        f.h().tracker_batch = away.tracker_statuses();
+        let trackers = list(&[("udp://b.invalid:1", 0), ("http://c.invalid/", 0)]);
+        f.command(Command::SetTrackers { id, trackers: trackers.clone() });
+        let rows = f.h().to_row((0, 0)).trackers;
+        assert_eq!(rows.iter().map(|t| (t.url.clone(), t.tier)).collect::<Vec<_>>(), trackers);
+        let (tx, rx) = mpsc::channel();
+        let key = f.h().key;
+        tx.send(super::super::AnnounceDone {
+            key,
+            announcer: away,
+            found: Vec::new(),
+            ok_before: 0,
+            network_revision: underpass_net::stack().revision(),
+        })
+        .unwrap();
+        super::super::collect_announces(&mut f.engines, &rx);
+        let urls: Vec<String> =
+            f.h().announcer.as_ref().unwrap().tracker_statuses().into_iter().map(|t| t.url).collect();
+        assert_eq!(urls, ["udp://b.invalid:1", "http://c.invalid/"]);
+
+        // Emptied stays empty after a restart.
+        f.command(Command::SetTrackers { id, trackers: Vec::new() });
+        assert!(restored(&f).is_empty());
+        assert!(f.h().to_row((0, 0)).trackers.is_empty());
+    }
+
+    #[test]
+    fn a_magnets_trackers_outlive_a_restart_and_its_metadata() {
+        let mut f = Fixture::new("magnet-trackers", false);
+        let uri = format!(
+            "magnet:?xt=urn:btih:{}&tr=http%3A%2F%2Fa.invalid%2Fx",
+            f.torrent.info_hash.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        );
+        let dir = f.dir.to_str().unwrap().to_string();
+        let add = |f: &mut Fixture, saved_row| {
+            let magnet = underpass_core::torrent::parse_magnet(&uri).unwrap();
+            let dir = Some(dir.clone());
+            add_magnet(magnet, &uri, &mut f.engines, &f.store, &f.publisher.config, -1, dir, false, saved_row, None);
+        };
+        add(&mut f, None);
+        assert_eq!(f.h().trackers, [("http://a.invalid/x".to_string(), 0)]);
+        let trackers = vec![("http://b.invalid/".to_string(), 0), ("http://c.invalid/".to_string(), 1)];
+        f.command(Command::SetTrackers { id: -1, trackers: trackers.clone() });
+
+        let row = f.h().magnet_row();
+        f.engines.clear();
+        add(&mut f, row);
+        assert_eq!(f.h().trackers, trackers, "restored with the edit");
+
+        let torrent = f.torrent.clone();
+        apply_metadata(&mut f.engines[0], torrent, &f.store, None);
+        let saved = f.store.torrent(f.engines[0].id).unwrap();
+        let restored = TorrentHandle::restore(&f.store, &saved, &f.dir, &f.publisher.config).unwrap();
+        assert_eq!(restored.trackers, trackers, "saved with the torrent");
     }
 
     /// A peer source that records the swarms it is told about, and finds

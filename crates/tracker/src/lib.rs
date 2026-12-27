@@ -235,6 +235,29 @@ impl AnnounceScheduler {
         urls
     }
 
+    /// Replace the trackers, returning the ones taken away that hold our
+    /// address and so need a `stopped`.
+    ///
+    /// A tracker in both lists keeps its schedule, so an edit is no reason
+    /// to announce to it before its interval is up (NFR-20). A new one is
+    /// due at `now`.
+    pub fn replace(&mut self, trackers: Vec<(String, usize)>, now: u64) -> Vec<String> {
+        let mut old = std::mem::take(&mut self.entries);
+        for (url, tier) in trackers {
+            match old.iter().position(|e| e.url == url) {
+                Some(at) => self.entries.push(TrackerEntry { tier, ..old.swap_remove(at) }),
+                None => {
+                    let count = self.entries.len();
+                    self.add(url, tier);
+                    if let Some(added) = self.entries.get_mut(count) {
+                        added.next_announce = now;
+                    }
+                }
+            }
+        }
+        old.into_iter().filter(|e| e.answered).map(|e| e.url).collect()
+    }
+
     /// Record a failed announce and back off exponentially (FR-20).
     pub fn on_failure(&mut self, url: &str, now: u64) {
         if let Some(e) = self.entries.iter_mut().find(|e| e.url == url) {

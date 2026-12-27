@@ -668,7 +668,12 @@ pub(super) fn add_magnet(
     // to live only in memory, so a restart lost it.
     if let Stage::Magnet { row, .. } = &mut handle.stage {
         *row = match saved_row {
-            Some(row) => Some(row),
+            Some(row) => {
+                if let Ok(Some(edited)) = store.magnet_trackers(row) {
+                    handle.trackers = underpass_core::trackers::parse(&edited);
+                }
+                Some(row)
+            }
             None => match store.add_magnet(uri, &handle.download_dir, auto_dir) {
                 Ok(row) => Some(row),
                 Err(e) => {
